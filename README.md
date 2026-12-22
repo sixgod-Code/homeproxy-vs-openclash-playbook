@@ -53,6 +53,18 @@ flowchart TB
 | **DNS 兼容性** | **Real-IP**，对电视/NAS/游戏机/抓包极友好 | Fake-IP 需客户端配合刷新缓存 |
 | **多地区策略组分流** | 偏极简（适合 1–3 个自建主力节点直出） | **极强**（支持复杂机场订阅、自动测速、按 App/流媒体精细分流） |
 
+### 晚高峰同机同节点官方 Speedtest 实测（斐讯 N1 · 500M/50M 宽带）
+
+| 引擎与模式 | 协议 | 下载 (Mbps) | 上传 (Mbps) | 丢包 | 关键结论 |
+| :--- | :--- | :---: | :---: | :---: | :--- |
+| **HomeProxy (`Redirect+TProxy`)** | **AnyTLS (美西 A)** | **`263.8`** | **`48.4`** | `0%` | ARM A53 上 AnyTLS 无 Vision 开销 + 连接池，吞吐最高 |
+| **HomeProxy (`Redirect+TProxy`)** | **AnyTLS (美西 B)** | **`180.0`** | **`49.1`** | `0.4%` | 同节点比 OpenClash 快 ~30%，比 Reality 快 ~22% |
+| **HomeProxy (`TUN` 模式)** | AnyTLS (美西 B) | `90.3` | `48.2` | `-` | **直接腰斩！** ARM 软路由务必避开 TUN，坚持 `Redirect+TProxy` |
+| **HomeProxy (`Redirect+TProxy`)** | Reality (美西 C) | **`122.1`** | **`54.0`** | `0%` | 开启 `BBR + fq + 16MB` 内核调优后较默认 (`69.8M`) 提速 **+75%** |
+| **OpenClash (`Mihomo fake-ip`)** | Reality (美西 C) | `121.5` | `48.5` | `-` | 与 HomeProxy 基本持平，内存多占 ~33 MB |
+| **OpenClash (`Mihomo fake-ip`)** | AnyTLS (美西 B) | `137.9` | `47.4` | `-` | 略低于 HomeProxy 同节点 |
+| **OpenClash (`Mihomo fake-ip`)** | **Hysteria2 (gecko)** | **`143.8`** | **`52.8`** | `0%` | UDP 抗晚高峰能力强，是 OpenClash 相比 HomeProxy 的独特优势 |
+
 ---
 
 ## 2. 什么场景选 HomeProxy，什么场景留 OpenClash？
@@ -70,7 +82,10 @@ flowchart TB
 1. **主路由侧**：DHCP 静态分配给需要代理的设备下发 `网关 = 旁路由 IP`、`DNS = 旁路由 IP`；普通 IoT/家电继续走主路由，彻底隔离风险。
 2. **旁路由侧**：
    - 关闭旁路由 LAN 口 DHCP / RA / DHCPv6；
-   - 防火墙开启 LAN `masquerade`（IP 动态伪装），避免异步路由丢包；
+   - **单网口旁路由 500M+ 满速关键（`lan.masq='0'` vs `'1'`）**：
+     - 若主路由（如爱快 iKuai）支持同网段非对称回包，**建议关闭 `lan.masq='0'` + `drop_invalid='0'` + `fullcone='0'` + `mtu_fix='0'`**，并配置全接口 `send_redirects=0` 与 `nf_conntrack_tcp_be_liberal=1`。这样国内直连回程流量直接「主路由 → 终端」绕过旁路由，彻底消除单网口双倍流量引发的 RX FIFO 溢出（实测国内测速从 `140M` 恢复到 `500M+` 满速，且 HomeProxy 与 OpenClash 均完美兼容）；
+     - 仅当主路由严格丢弃非对称回包时，才开启 `lan.masq='1'`。
+   - **内核网络调优**：加载 `sch_fq` 并配置 `default_qdisc=fq` + `bbr` + `16MB` socket 缓冲区 + `tcp_mtu_probing=1` + `tcp_ecn=0`（防止 iOS/Android 手机上传在 PPPoE 环境下触发 ECN/PMTU 黑洞跌至 `< 1 Mbps`）；
    - **关闭软件/硬件 Flow Offloading**（流量卸载会绕过透明代理钩子导致流量断流或无法代理）；
    - 关闭 IPv6（防止未接管 IPv6 流量造成 DNS/IP 泄露）。
 
