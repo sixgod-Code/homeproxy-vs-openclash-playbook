@@ -6,10 +6,13 @@
 [![Mihomo](https://img.shields.io/badge/OpenClash-Mihomo-purple)](https://github.com/vernesong/OpenClash)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
+> **2026-12-26 终极实战升级（AI Bot / SRE 必读）**：新增 **[`docs/ULTIMATE-DUAL-ENGINE-SOP.md`](docs/ULTIMATE-DUAL-ENGINE-SOP.md)**（含 15 条黄金配置清单、40+ 项全维度对抗验收基线、TCP 53 劫持优先级 `-105` 补丁、OpenClash `memconservative` 压至 **75.9 MB** 与 `bypass_gateway_compatible='0'` 实测提速 **+453%**、`sniffer` 唯一事实源防 Ruby YAML 锚点坑钩子、双引擎 cron 守卫锁与双机 1:1 克隆脚本）及脱敏模板 **[`configs/openclash-perfect-template.yaml`](configs/openclash-perfect-template.yaml)**。
+
 ---
 
 ## 目录
 
+0. [⭐ 终极双引擎完美配置 SOP（AI Bot / 生产速查）](docs/ULTIMATE-DUAL-ENGINE-SOP.md)
 1. [核心架构差异：Real-IP + nftables vs Fake-IP + 用户态分流](#1-核心架构差异real-ip--nftables-vs-fake-ip--用户态分流)
 2. [什么场景选 HomeProxy，什么场景留 OpenClash？](#2-什么场景选-homeproxy什么场景留-openclash)
 3. [单臂旁路由统一底层前提（防回环、防泄露）](#3-单臂旁路由统一底层前提防回环防泄露)
@@ -46,7 +49,7 @@ flowchart TB
 
 | 维度 | HomeProxy (`sing-box`) | OpenClash (`Mihomo`) |
 | :--- | :--- | :--- |
-| **空闲内存占用** | **~57 MB**（`ujail` 沙盒隔离） | ~130 MB |
+| **空闲内存占用** | **~57 MB**（`ujail` 沙盒隔离） | **~75–78 MB**（`memconservative` + `.mrs` 精简优化后；默认 `standard` 约 130 MB） |
 | **高负载峰值内存** | **~83 MB** | ~130+ MB |
 | **打开句柄 (FDs)** | **~88** | ~244 |
 | **国内直连路径** | 内核 `nftables` 直接绕行，不进用户态 | 需经用户态内核匹配规则后再直连 |
@@ -133,6 +136,15 @@ sh scripts/switch-engine.sh status
    # 2. 海外代理验证（应返回 HTTP 204）
    curl -s -o /dev/null -w "Google HTTP=%{http_code} dns=%{time_namelookup}s total=%{time_total}s\n" https://www.google.com/generate_204
    ```
+
+### 配套生产模板与自动化脚本（2026-12-26 终版）
+
+- **[`docs/ULTIMATE-DUAL-ENGINE-SOP.md`](docs/ULTIMATE-DUAL-ENGINE-SOP.md)**：双引擎终极配置、12 大源码级深坑复盘与 40+ 项对抗压测基线；
+- **[`configs/openclash-perfect-template.yaml`](configs/openclash-perfect-template.yaml)**：OpenClash / Mihomo 生产脱敏完整模板（`memconservative` + `nameserver-policy` + `sniffer parse-pure-ip: true` + 前缀隔离与优选剔除）；
+- **[`scripts/openclash-sniffer-preserve.sh`](scripts/openclash-sniffer-preserve.sh)**：OpenClash `sniffer` 唯一事实源保真钩子（解决 `yml_change.sh` 覆写与 Ruby Psych 4+ YAML 锚点坑）；
+- **[`scripts/weekly-china-ip4-guarded.sh`](scripts/weekly-china-ip4-guarded.sh)**：HomeProxy 每周 `china_ip4` 守卫版更新脚本（避免周一凌晨 `firewall reload` 冲掉运行中的 OpenClash）；
+- **[`scripts/switch-engine.sh`](scripts/switch-engine.sh)**：双引擎安全互斥热切换脚本（同步开关 `homeproxy.server.enabled` 避免 `7891` 端口冲突）；
+- **[`scripts/sync-dual-n1.sh`](scripts/sync-dual-n1.sh)**：双 N1 1:1 跨站点配置同步与 SHA256 校验脚本。
 
 ---
 
