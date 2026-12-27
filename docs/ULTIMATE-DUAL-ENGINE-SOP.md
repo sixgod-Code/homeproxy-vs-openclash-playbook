@@ -8,14 +8,14 @@
 
 ## 0. AI Bot 快速核查总表（Golden State Checklist）
 
-任何自动化巡检或新建配置，**必须同时满足以下 15 条黄金标准**：
+任何自动化巡检或新建配置，**必须同时满足以下 17 条黄金标准**：
 
 | # | 作用域 | 黄金配置标准 | 未达标时的典型症状 |
 | :-: | :--- | :--- | :--- |
 | 1 | `dnsmasq` | `/etc/init.d/dnsmasq` 劫持规则为 **`priority -105` + `meta l4proto { tcp, udp } th dport 53`** | 仅劫持 UDP 53 且优先级 `-95` 时，TCP 53 查 `114.114.114.114` 拿回污染 IP 并泄露 AAAA；查 `8.8.8.8` 绕过分流 |
 | 2 | `dnsmasq` | `filter_aaaa='1'`、`min_cache_ttl='300'`、`use_stale_cache='300'`、`dhcp.lan.ignore='1'` | `min_cache_ttl=3600` 会让 DDNS/高动态 CDN 变更后卡旧 IP 达 1 小时 |
 | 3 | `单臂内核` | `lan.masq='0'`、`drop_invalid='0'`、`fullcone='0'`、`mtu_fix='0'`、`send_redirects=0`、`tcp_be_liberal=1` | 单网口双进双出引发 RX FIFO 溢出，国内直连被腰斩 |
-| 4 | `内核拥塞` | `BBR + fq + 16MB socket buffer + netdev_max_backlog=4096 + tcp_ecn=0 + tcp_mtu_probing=1` + `eth0` Ring `1024` + RFS `4096` | 手机端上传卡死 `< 1 Mbps`、跨洋高延迟单流跑不满、满载 Bufferbloat 飙升 |
+| 4 | `内核拥塞` | `BBR + fq + 16MB socket buffer + netdev_max_backlog=4096 + tcp_ecn=0 + tcp_mtu_probing=1` + `eth0` Ring `1024` + IRQ 绑 `CPU3` + **RPS `7` + XPS `7`（CPU0–2）** + RFS `4096/32768` | 手机端上传卡死 `< 1 Mbps`、跨洋高延迟单流跑不满、单核 TX/RX 突发抖动 |
 | 5 | `OpenClash` | **`bypass_gateway_compatible='0'`**（配合第 3 条单臂内核参数） | 开启后会插入 `openclash_post masquerade`，实测国内直连带宽直接折半甚至跌 5 倍 |
 | 6 | `OpenClash` | `geodata_loader='memconservative'`，清理未用的 `GeoIP.dat`/`GeoSite.dat`/`ASN.mmdb` 与旧无后缀规则 | 内存多占 50+ MB、eMMC 浪费 38+ MB 僵尸文件 |
 | 7 | `OpenClash` | `proxy-providers` 必加 **`override.additional-prefix`** 且 **`exclude-filter: "(?i)优选-"`**，`lazy: true`、`interval: 600` | 同名 CF 优选节点互相覆盖、地区正则大面积打偏/空组、深夜 3 分钟全量轮询耗 CPU 与 VPS 流量 |
@@ -27,6 +27,8 @@
 | 13 | `HomeProxy` | `generate_client.uc` 补 `ip_is_private: true` + `rule_set: ["geosite-cn","geoip-cn"]` → `direct-out`；`china-dns` 对齐 `ipv4_only` | 显式连 `mixed:5330` 访问国内全绕美（且易撞 VPS 防回国超时） |
 | 14 | `HomeProxy` | 固定 IP 的 VPS 节点（如 AnyTLS/Reality）**`address` 直填公网 IP、`tls_sni` 保留域名** | 依赖国内 DoH 解析海外小众域名偶发 `SERVFAIL` 导致代理短时断联 |
 | 15 | `双引擎互斥` | 切 OpenClash 必同步停 `homeproxy.server.enabled='0'`（释放 `7891`）；`weekly_china_ip4.sh` 必加守卫锁 | `7891` 端口冲突导致启动失败；周一凌晨定时 `firewall reload` 冲掉运行中 OpenClash 的 `fw4` 钩子 |
+| 16 | `OpenClash` | 清理 `/etc/openclash/custom/*.list` 中的 Windows `\r` (`0x0d`) 换行符，并补齐国产手机/厂商直连域名（`heytapdl.com`/`allawntech.com`/`miui.com`/`hicloud.com`/`pddpic.com` 等） | `dnsmasq_openclash_chnroute_pass.conf` 出现 `services.googleapis.cn\r` 导致 `nftset` 放行静默失效；国产系统域名漏进 `MATCH,国外` 绕美解析失败导致手机卡转圈 |
+| 17 | `主路由协同` | 单 AP 分频 SSID 主路由关闭 `ap_roaming` 与 `perfer_5g`；静态 DHCP 同时填满 `dns1` 与 `dns2` 为旁路由 IP；无外网 IPv6 时关闭内网 IPv6 RA | 弱信号边缘（`-78 ~ -86 dBm`）误触发踢下线/重连；Android/ColorOS 单 DNS 下自动强塞 `114.114.114.114`；局域网持续收到无效 IPv6 RA 噪声 |
 
 ---
 
@@ -115,6 +117,19 @@ table inet dnsmasq {
 - **修正** Google FCM：`DOMAIN-SUFFIX,mtalk.google.com,Google` + `DST-PORT,5228-5230,Google`（国内直连 `5228` 极易丢包断推送）；
 - **删除** 误伤规则：`DOMAIN-KEYWORD,cursor,...`（保留精确 `cursor.sh`/`cursor.com`）与 `DOMAIN-SUFFIX,wns.windows.com,REJECT`；
 - **关闭** `ntp.enable: false` / `write-to-system: false`（避免与 OpenWrt 自带 `sysntpd` 重复争抢）。
+
+### 2.6 实网排查挖出的 3 个隐蔽稳定性坑（CRLF / 国产厂商域名漏代理 / 主路由协同）
+1. **OpenClash `custom/*.list` 自带 `\r` (`0x0d`) 导致 `dnsmasq nftset` 规则失效**：
+   - 部分安装包默认 `/etc/openclash/custom/openclash_custom_chnroute_pass.list`（及 `chnroute6_pass.list`）含 CRLF，生成 `/tmp/dnsmasq.d/dnsmasq_openclash_chnroute_pass.conf` 时会把 `0x0d` 直接拼进域名（如 `nftset=/services.googleapis.cn\r/inet#fw4#china_ip_route_pass`），导致前几条 Google Play 放行规则永远匹配不到。
+   - **修复**：`sed -i 's/\r$//' /etc/openclash/custom/*.list`，重启 OpenClash 后用 `hexdump -C /tmp/dnsmasq.d/dnsmasq_openclash_chnroute_pass.conf` 确认 0 处 `0d`。
+2. **国产手机厂商系统域名未命中 `oc-cn-domain` 漏进海外代理卡死**：
+   - 实测 OPPO/ColorOS 的 `mdp-appconf-cn.heytapdl.com` 等国内专用域名若未收录在 `oc-cn-domain`，会落入 `MATCH,国外` 绕去海外节点，而海外 DNS 解析返回空结果并挂起 10 秒～数分钟，手机端体感类似“突然断网转圈”。
+   - **修复**：在主 YAML 的 `nameserver-policy`、`fake-ip-filter` 与 `rules` 三处同步补齐 OPPO/小米/华为/Vivo/拼多多常见系统域名直连（已内置于 [`../configs/openclash-perfect-template.yaml`](../configs/openclash-perfect-template.yaml)）。
+3. **主路由（以爱快 iKuai 为例）与旁路由协同防抖动 3 件套**：
+   - 单台路由器且 2.4G/5G 独立 SSID 时，**关闭 `ap_roaming`（AP 漫游）与 `perfer_5g`（5G 优先）**，避免终端在 `-78 ~ -86 dBm` 边缘被误踢重连；
+   - 给走旁路由的静态 DHCP 设备**同时将 `dns1` 和 `dns2` 都填为旁路由 IP**，阻止 Android/ColorOS 在仅下发单 DNS 时自动塞入 `114.114.114.114`；
+   - 外网已关 IPv6 时，务必同步关闭主路由 **LAN 口 IPv6 RA**（避免局域网持续广播无效 `mtu 1440` RA 包）；
+   - N1 `eth0` 在 `/etc/rc.local` 持久化 `smp_affinity=8`（IRQ→CPU3）+ `rps_cpus=7` + `xps_cpus=7`（软中断收发均分给 CPU0–2）+ `rps_flow_cnt=4096` + `rps_sock_flow_entries=32768`。
 
 ---
 

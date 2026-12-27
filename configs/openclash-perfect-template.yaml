@@ -137,8 +137,11 @@ dns:
     - https://8.8.8.8/dns-query#国外
     - https://1.1.1.1/dns-query#国外
 
-  # 关键：全量国内域名（与 OpenClash 注入的 fake-ip-filter oc-cn-domain 对齐）强制走国内 DoH
+  # 关键：全量国内域名（与 OpenClash 注入的 fake-ip-filter oc-cn-domain 对齐）+ 国产手机/厂商生态域名强制走国内 DoH
   nameserver-policy:
+    "+.heytapdl.com,+.heytapimage.com,+.heytap.com,+.heytapmobile.com,+.heytapcs.com,+.allawntech.com,+.oppomobile.com,+.oplus.com,+.coloros.com,+.nearme.com.cn,+.pinduoduo.com,+.pddpic.com,+.yangkeduo.com,+.miui.com,+.xiaomi.net,+.hicloud.com,+.dbankcdn.com":
+      - https://223.5.5.5/dns-query
+      - 223.5.5.5
     "rule-set:oc-cn-domain,AppleCN-Domain":
       - https://223.5.5.5/dns-query
       - 223.5.5.5
@@ -172,6 +175,24 @@ dns:
     - "xbox.*.*.microsoft.com"
     - "*.*.xboxlive.com"
     - "+.push.apple.com"
+    # 国产手机/厂商系统与生态直连域名（防漏进海外代理或解析失败卡死）
+    - "+.heytapdl.com"
+    - "+.heytapimage.com"
+    - "+.heytap.com"
+    - "+.heytapmobile.com"
+    - "+.heytapcs.com"
+    - "+.allawntech.com"
+    - "+.oppomobile.com"
+    - "+.oplus.com"
+    - "+.coloros.com"
+    - "+.nearme.com.cn"
+    - "+.pinduoduo.com"
+    - "+.pddpic.com"
+    - "+.yangkeduo.com"
+    - "+.miui.com"
+    - "+.xiaomi.net"
+    - "+.hicloud.com"
+    - "+.dbankcdn.com"
 
 # ════════════════════════════════════════════════════════════════
 # 流量嗅探 (Sniffer — 搭配 openclash-sniffer-preserve.sh 唯一事实源)
@@ -380,6 +401,28 @@ rules:
   - RULE-SET,TikTok-Domain,TikTok
   - RULE-SET,AppleCN-Domain,直连
   - RULE-SET,Apple-Domain,Apple
+
+  # 国产手机/厂商系统与生态直连（OPPO/小米/华为/Vivo/拼多多，避免未收录子域掉进 MATCH,国外 导致海外解析失败卡转圈）
+  - DOMAIN-SUFFIX,heytapdl.com,直连
+  - DOMAIN-SUFFIX,heytapimage.com,直连
+  - DOMAIN-SUFFIX,heytap.com,直连
+  - DOMAIN-SUFFIX,heytapmobile.com,直连
+  - DOMAIN-SUFFIX,heytapcs.com,直连
+  - DOMAIN-SUFFIX,allawntech.com,直连
+  - DOMAIN-SUFFIX,oppomobile.com,直连
+  - DOMAIN-SUFFIX,oplus.com,直连
+  - DOMAIN-SUFFIX,coloros.com,直连
+  - DOMAIN-SUFFIX,nearme.com.cn,直连
+  - DOMAIN-SUFFIX,miui.com,直连
+  - DOMAIN-SUFFIX,xiaomi.com,直连
+  - DOMAIN-SUFFIX,xiaomi.net,直连
+  - DOMAIN-SUFFIX,mi.com,直连
+  - DOMAIN-SUFFIX,hicloud.com,直连
+  - DOMAIN-SUFFIX,dbankcdn.com,直连
+  - DOMAIN-SUFFIX,vivo.com.cn,直连
+  - DOMAIN-SUFFIX,pinduoduo.com,直连
+  - DOMAIN-SUFFIX,pddpic.com,直连
+  - DOMAIN-SUFFIX,yangkeduo.com,直连
 
   # 泛匹配与兜底（复用 OpenClash 注入的 oc-cn-domain）
   - RULE-SET,Proxy-Domain,国外
